@@ -4,9 +4,18 @@ import { useIntl } from "react-intl";
 
 import { Typography, Grid, Paper, IconButton, Tooltip } from "@mui/material";
 import { useTheme, styled } from "@mui/material/styles";
-import { GetIconComponent, useModulesManager, useTranslations, Table, useHistory, historyPush, formatAmount } from "@openimis/fe-core";
+import {
+  GetIconComponent,
+  useModulesManager,
+  useTranslations,
+  Table,
+  useHistory,
+  historyPush,
+  formatAmount,
+} from "@openimis/fe-core";
 import { fetchClaimSummaries } from "../actions";
-import { MODULE_NAME } from "../constants";
+import { MODULE_NAME, RIGHT_LOAD } from "../constants";
+import { hasClaimPerms } from "../helpers/rights";
 
 const VisibilityIcon = GetIconComponent("Visibility");
 
@@ -38,7 +47,13 @@ const ClaimInsureeSummary = ({ insuree }) => {
   const { formatMessage, formatMessageWithValues, formatDateFromISO } = useTranslations(MODULE_NAME, modulesManager);
 
   const { claims, fetchingClaims, errorClaims, claimsPageInfo } = useSelector((store) => store.claim);
-  const healthFacilityId = useSelector((store) => store.core.user.i_user.health_facility_id);
+  // re-render once the user's links are loaded: the UBA check below reads them
+  useSelector((store) => store.core?.userBusinessAccesses);
+
+  // may the user open that claim: the right to load one, globally or - through a
+  // CLAIM_ADMIN link - on the claim's health facility. It used to compare the claim's
+  // facility with the one pinned on the interactive user, a location scope, not an access.
+  const canOpen = (claim) => hasClaimPerms(RIGHT_LOAD, claim?.healthFacility);
 
   const goToClaim = (claim) => historyPush(modulesManager, history, "claim.route.claimEdit", [claim.uuid]);
 
@@ -54,7 +69,7 @@ const ClaimInsureeSummary = ({ insuree }) => {
     (claim) => formatMessage(`claimStatus.${claim?.status}`),
     (claim) => (
       <Tooltip title={formatMessage("ClaimMasterPanelExt.InsureeInfo.goToClaim.Button")}>
-        <IconButton disabled={claim?.healthFacility?.id !== healthFacilityId} onClick={() => goToClaim(claim)}>
+        <IconButton disabled={!canOpen(claim)} onClick={() => goToClaim(claim)}>
           <VisibilityIcon />
         </IconButton>
       </Tooltip>

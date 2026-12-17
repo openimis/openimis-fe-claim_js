@@ -34,6 +34,11 @@ export const ATTACHMENT_TYPE_STATUS = [URL_TYPE_STRING, FILE_TYPE_STRING];
 
 export const MODULE_NAME = "claim";
 
+// The User Business Access credential a claim administrator holds on a health facility,
+// a code of the backend registry (`core.uba_link_types`). The code is all a client needs:
+// the models it may be used on are the registry's to say.
+export const UBA_LINK_TYPE_CLAIM_ADMIN = "CLAIM_ADMIN";
+
 export const RIGHT_CLAIM = 111000;
 export const RIGHT_SEARCH = 111001;
 export const RIGHT_ADD = 111002;

@@ -2,9 +2,17 @@ import React, { Component } from "react";
 import { connect } from "react-redux";
 import { bindActionCreators } from "redux";
 import { useTheme, styled } from "@mui/material/styles";
-import { formatMessageWithValues, withModulesManager, withHistory, historyPush, injectIntl } from "@openimis/fe-core";
+import {
+  formatMessageWithValues,
+  withModulesManager,
+  withHistory,
+  historyPush,
+  injectIntl,
+  hasAnyPerms,
+} from "@openimis/fe-core";
 import ClaimForm from "../components/ClaimForm";
 import { createClaim, updateClaim } from "../actions";
+import { claimHealthFacilityOf, selectClaimRights } from "../helpers/rights";
 import {
   DEFAULT,
   RIGHT_ADD,
@@ -53,7 +61,8 @@ class EditPage extends Component {
 
   render() {
     const { modulesManager, history, rights, claim_uuid, path } = this.props;
-    if (!rights.includes(RIGHT_SEARCH) && !rights.includes(RIGHT_HF_SEARCH)) return null;
+    // navigation level gate: the search right held globally or where the user is linked
+    if (!hasAnyPerms([RIGHT_SEARCH, RIGHT_HF_SEARCH], { rights, anywhere: true })) return null;
     const canAdd = rights.includes(RIGHT_ADD) || rights.includes(RIGHT_HF_ADD);
     const canUpdate = rights.includes(RIGHT_UPDATE) || rights.includes(RIGHT_HF_UPDATE);
 
@@ -76,7 +85,8 @@ class EditPage extends Component {
 }
 
 const mapStateToProps = (state, props) => ({
-  rights: !!state.core && !!state.core.user && !!state.core.user.i_user ? state.core.user.i_user.rights : [],
+  // global bag + the UBA one where a CLAIM_ADMIN link covers the claim's health facility
+  rights: selectClaimRights(state, claimHealthFacilityOf(state, props.match.params.claim_uuid)),
   claim_uuid: props.match.params.claim_uuid,
   path: props.match.path,
 });

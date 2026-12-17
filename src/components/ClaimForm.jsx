@@ -27,6 +27,7 @@ import {
   injectIntl,
 } from "@openimis/fe-core";
 import { claimHealthFacilitySet, fetchClaim, generate, print } from "../actions";
+import { claimHealthFacilityOf, selectClaimRights } from "../helpers/rights";
 import {
   RIGHT_ADD,
   RIGHT_PRINT,
@@ -675,7 +676,9 @@ class ClaimForm extends Component {
 }
 
 const mapStateToProps = (state, props) => ({
-  rights: !!state.core && !!state.core.user && !!state.core.user.i_user ? state.core.user.i_user.rights : [],
+  // global bag + the UBA one where a CLAIM_ADMIN link covers the health facility of the
+  // claim (or of the claim being entered): a claim administrator holds their rights there
+  rights: selectClaimRights(state, claimHealthFacilityOf(state, props.claim_uuid)),
   userHealthFacilityFullPath: !!state.loc ? state.loc.userHealthFacilityFullPath : null,
   claim: state.claim.claim,
   fetchingClaim: state.claim.fetchingClaim,

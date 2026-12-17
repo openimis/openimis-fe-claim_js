@@ -39,6 +39,7 @@ import {
   updateAttachment,
 } from "../actions";
 import { DEFAULT, RIGHT_ADD, URL_TYPE_STRING } from "../constants";
+import { selectClaimRights } from "../helpers/rights";
 import AttachmentGeneralTypePicker from "../pickers/AttachmentGeneralTypePicker";
 const SaveIcon = GetIconComponent("Save")
 
@@ -590,8 +591,10 @@ class AttachmentsDialog extends Component {
   }
 }
 
-const mapStateToProps = (state) => ({
-  rights: !!state.core && !!state.core.user && !!state.core.user.i_user ? state.core.user.i_user.rights : [],
+const mapStateToProps = (state, props) => ({
+  // same rights as the claim form it opens from: global bag + the UBA one on the claim's
+  // health facility, see helpers/rights.js
+  rights: selectClaimRights(state, props.claim?.healthFacility ?? null),
   submittingMutation: state.claim.submittingMutation,
   mutation: state.claim.mutation,
   fetchingClaimAttachments: state.claim.fetchingClaimAttachments,

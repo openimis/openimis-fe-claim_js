@@ -19,6 +19,8 @@ import {
   GRID_RESPONSIVE_STANDARD,
   GetIconComponent,
   injectIntl,
+  hasAnyPerms,
+  hasAnyPermsInRange,
 } from "@openimis/fe-core";
 import ClaimSearcher from "../components/ClaimSearcher";
 import {
@@ -33,6 +35,7 @@ import {
   process,
 } from "../actions";
 import { RIGHT_UPDATE, RIGHT_FEEDBACK, RIGHT_CLAIMREVIEW, RIGHT_PROCESS, MODULE_NAME } from "../constants";
+import { hasClaimPerms } from "../helpers/rights";
 import { styled } from "@mui/material/styles";
 const FilterIcon = GetIconComponent("FilterList")
 const FeedbackIcon = GetIconComponent("SpeakerNotesOutlined")
@@ -486,11 +489,11 @@ class ReviewsPage extends Component {
           withNull={false}
           filtered={[1, 8]}
           value={c.feedbackStatus}
-          readOnly={!this.props.rights.includes(RIGHT_UPDATE) || c.status !== 4}
+          readOnly={!this.canOnClaim(RIGHT_UPDATE, c) || c.status !== 4}
           onChange={(v, s) => this.onChangeFeedbackStatus(c, v)}
         />
       </Grid>
-      {!!this.props.rights.includes(RIGHT_FEEDBACK) && (
+      {this.canOnClaim(RIGHT_FEEDBACK, c) && (
         <Grid>
           <Tooltip title={formatMessage(this.props.intl, "claim", "feedbackButton.tooltip")}>
             <Button onClick={(e) => this.provideFeedback(c)}>
@@ -564,11 +567,11 @@ class ReviewsPage extends Component {
           value={c.reviewStatus}
           withNull={false}
           filtered={this.reviewStatusFilter(c)}
-          readOnly={!this.props.rights.includes(RIGHT_UPDATE) || c.status !== 4 || c.reviewStatus >= 8}
+          readOnly={!this.canOnClaim(RIGHT_UPDATE, c) || c.status !== 4 || c.reviewStatus >= 8}
           onChange={(v, s) => this.onChangeReviewStatus(c, v)}
         />
       </Grid>
-      {!!this.props.rights.includes(RIGHT_CLAIMREVIEW) && (
+      {this.canOnClaim(RIGHT_CLAIMREVIEW, c) && (
         <Grid>
           <Tooltip title={formatMessage(this.props.intl, "claim", "reviewButton.tooltip")}>
             <Button onClick={(e) => this.review(c)}>
@@ -582,8 +585,16 @@ class ReviewsPage extends Component {
   );
 
   onDoubleClick = (c, newTab = false) => {
-    this.review(c, newTab);
+    if (this.canOnClaim(RIGHT_UPDATE, c)) this.review(c, newTab);
   };
+
+  // a right on one claim: held globally, or in the UBA bag through a CLAIM_ADMIN link on
+  // the claim's health facility
+  canOnClaim = (perms, claim) => hasClaimPerms(perms, claim?.healthFacility, { rights: this.props.rights });
+
+  // a bulk action acts on the selected claims, whose facilities the backend checks one by
+  // one: offered when the right is held globally or anywhere the user is linked
+  canAnywhere = (perms) => hasAnyPerms(perms, { rights: this.props.rights, anywhere: true });
 
   componentDidMount = () => {
     const { module } = this.props;
@@ -601,9 +612,10 @@ class ReviewsPage extends Component {
 
   render() {
     const { rights } = this.props;
-    if (!rights.filter((r) => r >= RIGHT_CLAIMREVIEW && r <= RIGHT_PROCESS).length) return null;
+    // navigation level gate: those rights held globally or where the user is linked
+    if (!hasAnyPermsInRange(RIGHT_CLAIMREVIEW, RIGHT_PROCESS, { rights, anywhere: true })) return null;
     let actions = [];
-    if (rights.includes(RIGHT_UPDATE)) {
+    if (this.canAnywhere(RIGHT_UPDATE)) {
       actions.push(
         {
           label: "claimSummaries.markSelectedForFeedback",
@@ -642,7 +654,7 @@ class ReviewsPage extends Component {
         },
       );
     }
-    if (rights.includes(RIGHT_PROCESS)) {
+    if (this.canAnywhere(RIGHT_PROCESS)) {
       actions.push({
         label: "claimSummaries.processSelected",
         enabled: this.canProcessSelected,
@@ -658,7 +670,7 @@ class ReviewsPage extends Component {
           cacheFiltersKey="claimReviewsPageFiltersCache"
           FilterExt={RandomAndValueFilters}
           actions={actions}
-          onDoubleClick={rights.includes(RIGHT_UPDATE) ? this.onDoubleClick : null}
+          onDoubleClick={this.canAnywhere(RIGHT_UPDATE) ? this.onDoubleClick : null}
           feedbackColFormatter={this.feedbackColFormatter}
           reviewColFormatter={this.reviewColFormatter}
           filterPaneContributionsKey={CLAIM_REVIEWS_FILTER_CONTRIBUTION_KEY}
@@ -671,6 +683,8 @@ class ReviewsPage extends Component {
 
 const mapStateToProps = (state) => ({
   rights: !!state.core && !!state.core.user && !!state.core.user.i_user ? state.core.user.i_user.rights : [],
+  // the links load after the user: subscribe, so the UBA checks are re-run once they land
+  userBusinessAccesses: state.core?.userBusinessAccesses,
   claimAdmin: state.claim.claimAdmin,
   claimHealthFacility: state.claim.claimHealthFacility,
   userHealthFacilityFullPath: !!state.loc ? state.loc.userHealthFacilityFullPath : null,
