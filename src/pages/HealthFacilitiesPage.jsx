@@ -16,10 +16,12 @@ import {
   clearCurrentPaginationPage,
   GetIconComponent,
   injectIntl,
+  hasAnyPerms,
 } from "@openimis/fe-core";
 import ClaimSearcher from "../components/ClaimSearcher";
 import { claimAdminDefaultFilters } from "../components/ClaimFilter";
 import { submit, del, selectHealthFacility, submitAll, selectClaimAdmin, fetchOwnClaimAdmin } from "../actions";
+import { hasClaimPerms } from "../helpers/rights";
 import {
   RIGHT_ADD,
   RIGHT_HF_ADD,
@@ -163,7 +165,21 @@ class HealthFacilitiesPage extends Component {
     historyPush(this.props.modulesManager, this.props.history, "claim.route.claimEdit");
   };
 
-  canAdd = () => Boolean(this.newClaimAdmin()) && Boolean(this.newClaimHealthFacility());
+  // a claim is created under a claim admin, hence on their health facility: both must be
+  // known, and the user must hold the add right there - globally, or in the UBA bag
+  // through a CLAIM_ADMIN link on that facility
+  canAdd = () =>
+    Boolean(this.newClaimAdmin()) &&
+    Boolean(this.newClaimHealthFacility()) &&
+    hasClaimPerms([RIGHT_ADD, RIGHT_HF_ADD], this.newClaimHealthFacility(), { rights: this.props.rights });
+
+  // Does the user hold `perms` on the facility being looked at, or - none being picked -
+  // anywhere? The actions of the searcher act on the selected claims, whose facilities
+  // the backend checks one by one (claim.uba.restrict_to_claim_perms).
+  canOnHealthFacility = (perms) =>
+    this.props.claimHealthFacility
+      ? hasClaimPerms(perms, this.props.claimHealthFacility, { rights: this.props.rights })
+      : hasAnyPerms(perms, { rights: this.props.rights, anywhere: true });
 
   componentDidMount = async () => {
     const { module } = this.props;
@@ -186,10 +202,12 @@ class HealthFacilitiesPage extends Component {
 
   render() {
     const { intl, rights, generatingPrint } = this.props;
-    if (!rights.includes(RIGHT_SEARCH) && !rights.includes(RIGHT_HF_SEARCH)) return null;
-    const hasAddRight = rights.includes(RIGHT_ADD) || rights.includes(RIGHT_HF_ADD);
+    // navigation level gate: a user holding the search right only where they are linked
+    // (RoleRight.uba) must still reach the page, the rows being scoped by the backend
+    if (!hasAnyPerms([RIGHT_SEARCH, RIGHT_HF_SEARCH], { rights, anywhere: true })) return null;
+    const hasAddRight = hasAnyPerms([RIGHT_ADD, RIGHT_HF_ADD], { rights, anywhere: true });
     let actions = [];
-    if (rights.includes(RIGHT_SUBMIT)) {
+    if (this.canOnHealthFacility(RIGHT_SUBMIT)) {
       actions.push({ label: "claimSummaries.submitAll", enabled: this.canSubmitAll, action: this.submitAll });
       actions.push({
         label: "claimSummaries.submitSelected",
@@ -197,7 +215,7 @@ class HealthFacilitiesPage extends Component {
         action: this.submitSelected,
       });
     }
-    if (rights.includes(RIGHT_DELETE)) {
+    if (this.canOnHealthFacility(RIGHT_DELETE)) {
       actions.push({
         label: "claimSummaries.deleteSelected",
         enabled: this.canDeleteSelected,
@@ -239,6 +257,8 @@ class HealthFacilitiesPage extends Component {
 const mapStateToProps = (state) => ({
   state,
   rights: !!state.core && !!state.core.user && !!state.core.user.i_user ? state.core.user.i_user.rights : [],
+  // the links load after the user: subscribe, so the UBA checks are re-run once they land
+  userBusinessAccesses: state.core?.userBusinessAccesses,
   claimAdmin: state.claim.claimAdmin,
   claimHealthFacility: state.claim.claimHealthFacility,
   userHealthFacilityFullPath: !!state.loc ? state.loc.userHealthFacilityFullPath : null,

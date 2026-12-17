@@ -15,6 +15,31 @@ It is dedicated to be deployed as a module of [openimis-fe_js](https://github.co
 
   **Reviews** (claim.menu.reviews translation key), displayed if user has at least one of the rights [111008, 111009, 111010; 111011]
 
+  A menu entry or a route is a navigation level gate: those rights count whether the user
+  holds them globally or only on the health facilities they are linked to (`RoleRight.uba`,
+  see *Access control* below).
+
+## Access control
+
+Claims belong to a health facility, so a right on a claim is asked of the right **and** of
+the facility. A claim administrator is a user holding the `CLAIM_ADMIN` credential on a
+health facility (a User Business Access link, `UBA_LINK_TYPE_CLAIM_ADMIN` in
+`constants.js`); the rights their roles carry in the UBA bag are only granted there.
+
+- `helpers/rights.js`: `hasClaimPerms(perms, healthFacility)` is `hasAnyPerms` with the
+  facility under `CLAIM_ADMIN` as business map; `selectClaimRights(state, healthFacility)`
+  replaces the `state.core.user.i_user.rights` boilerplate on the screens bound to one
+  claim (`EditPage`, `ClaimForm`, `AttachmentsDialog`): global bag, plus the UBA bag when a
+  link covers the facility.
+- Page gates (`HealthFacilitiesPage`, `EditPage`, `ReviewsPage`) and bulk actions use the
+  `anywhere` form, so a user whose claim rights are UBA-only still reaches the page; the
+  backend scopes the rows and checks every claim against its facility.
+- Per-claim actions (review / feedback status, opening a claim from the insuree page,
+  creating a claim for the picked facility) ask `hasClaimPerms` on the claim's facility.
+
+The frontend only decides what is shown: the backend (`claim.uba`) enforces. See
+`docs/rights.md` in `@openimis/fe-core` for the model and the helpers.
+
 ## Other Contributions
 
 - `core.Router`: registering the `claim/healthFacilities`, `claim/claim/:claim_uuid`, `claim/reviews`, `claim/review/:claim_uuid` and `claim/feedback/:claim_uuid` routes in openIMIS client-side router
